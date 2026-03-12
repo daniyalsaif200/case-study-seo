@@ -1,0 +1,52 @@
+x-common-fastapi-healthcheck: &common-fastapi-healthcheck
+  test:
+    [
+      "CMD-SHELL",
+      "wget --quiet --tries=1 --spider http://localhost:8000/ || exit 1",
+    ]
+  interval: 5s
+  timeout: 5s
+  retries: 3
+  start_period: 10s
+x-common-restart-policy: &common-restart-policy "no"
+
+services:
+
+  seo-content-postgres:
+    image: postgres:15
+    restart: always
+    container_name: ai_platform_seo_content_postgres
+    environment:
+      POSTGRES_DB: ai_platform_seo_content
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    volumes:
+      - seo_content_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -d ai_platform_seo_content -U postgres" ]
+      interval: 1s
+      timeout: 5s
+      retries: 10
+
+  ai-platform-seo-content:
+    build:
+      context: .
+      dockerfile: ai-platform-seo-content/Dockerfile
+      target: ai-platform-seo-content
+    container_name: ai_platform_seo_content
+    command: ["./ai_platform_seo_content/run_server.sh"]
+    ports:
+      - "8113:8000"
+    healthcheck: *common-fastapi-healthcheck
+    env_file:
+      - envs/.ai_platform_seo_content.env
+    depends_on:
+      seo-content-postgres:
+        condition: service_healthy
+    restart: *common-restart-policy
+
+volumes:
+ seo_content_postgres_data:
+   name: ai_platform_seo_content_postgres_data 
